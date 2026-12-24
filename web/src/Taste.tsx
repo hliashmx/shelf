@@ -3,7 +3,7 @@ import { api } from './api.ts';
 import { BASE_TASTE, type Taste } from './recommend.ts';
 
 export const LEVELS = ['Not at all', 'A little', 'Quite a bit', 'Very much'];
-const SOUND = ['CD, clearly', 'CD, a bit', 'No preference', 'Vinyl, a bit', 'Vinyl, clearly'];
+const SOUND = ['CD, clearly', 'CD, a bit', 'Either', 'Vinyl, a bit', 'Vinyl, clearly'];
 
 export const parseEuro = (s: string) => {
   const n = Number(s.replace(/[€\s]/g, '').replace(',', '.'));
@@ -19,6 +19,22 @@ export function EuroInput({ label, hint, value, onChange }: { label: string; hin
         <input inputMode="decimal" placeholder="—" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />
       </span>
     </label>
+  );
+}
+
+function Scale({ name, q, options, value, onChange }: { name: string; q: string; options: string[]; value: number; onChange: (i: number) => void }) {
+  return (
+    <fieldset className="taste-row">
+      <legend>{q}</legend>
+      <div className="taste-scale">
+        {options.map((o, i) => (
+          <label key={o}>
+            <input type="radio" name={`taste-${name}`} checked={value === i} onChange={() => onChange(i)} />
+            <span>{o}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -39,19 +55,9 @@ export function TasteForm({ start, button, onSaved }: { start: Taste | null; but
       e.preventDefault();
       onSaved(api.tasteSave({ ...t, vinylPrice: parseEuro(vinyl), cdPrice: parseEuro(cd) }));
     }}>
-      <label className="taste-row">
-        <span>Which sounds better to you?</span>
-        <select value={t.sound} onChange={(e) => setT({ ...t, sound: Number(e.target.value) as Taste['sound'] })}>
-          {SOUND.map((s, i) => <option key={s} value={i - 2}>{s}</option>)}
-        </select>
-      </label>
+      <Scale name="sound" q="Which sounds better to you?" options={SOUND} value={t.sound + 2} onChange={(i) => setT({ ...t, sound: (i - 2) as Taste['sound'] })} />
       {ROWS.map(([k, q]) => (
-        <label className="taste-row" key={k}>
-          <span>{q}</span>
-          <select value={t[k]} onChange={(e) => setT({ ...t, [k]: Number(e.target.value) })}>
-            {LEVELS.map((s, i) => <option key={s} value={i}>{s}</option>)}
-          </select>
-        </label>
+        <Scale key={k} name={k} q={q} options={LEVELS} value={t[k]} onChange={(i) => setT({ ...t, [k]: i })} />
       ))}
       <div className="taste-prices">
         <EuroInput label="What you normally pay for vinyl, in euros" hint="You normally pay for vinyl" value={vinyl} onChange={setVinyl} />

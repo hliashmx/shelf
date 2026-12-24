@@ -1,7 +1,8 @@
 import { catalog, discogs, store } from './core/app.ts';
 import { parseDiscogsCsv } from './core/csv.ts';
 import { BadRequest, type Choice, type OldAnswers } from './core/store.ts';
-import { applyLearned, learn, type Answers, type BySide, type Lesson, type Taste } from './recommend.ts';
+import type { Wait } from './wish.ts';
+import { BASE_TASTE, applyLearned, learn, mostYoudPay, type Answers, type BySide, type Lesson, type Side, type Taste } from './recommend.ts';
 import { factsOf, formatText, type DRelease } from './core/catalog.ts';
 import { options } from './core/decide.ts';
 
@@ -121,6 +122,7 @@ export interface WishItem {
   masterId: number | null;
   owned: boolean;
   decided: Choice | null;
+  wait: Wait | null;
 }
 
 export interface Market {
@@ -151,6 +153,8 @@ export interface Saved {
   choice: Choice | null;
   recommended: Choice | null;
   why?: string | null;
+  waitSide?: Side;
+  waitId?: number;
   updatedAt?: string;
 }
 
@@ -286,7 +290,13 @@ export const api = {
     const decided = store.decisions();
     return {
       ...w,
-      items: w.items.map((i) => ({ ...i, owned: store.owned(i.releaseId), decided: decided[i.masterId ? `m${i.masterId}` : `r${i.releaseId}`]?.choice ?? null })),
+      items: w.items.map((i) => {
+        const d = decided[i.masterId ? `m${i.masterId}` : `r${i.releaseId}`];
+        const wait: Wait | null = d?.choice === 'wait' && d.waitSide && d.waitId
+          ? { side: d.waitSide, releaseId: d.waitId, max: mostYoudPay(store.taste() ?? BASE_TASTE, d.answers, d.waitSide), ship: (d.waitSide === 'vinyl' ? d.shipVinyl : d.shipCd) ?? 0 }
+          : null;
+        return { ...i, owned: store.owned(i.releaseId), decided: d?.choice ?? null, wait };
+      }),
     } as { items: WishItem[]; checkedAt: string; user: string };
   },
   market: (id: number) => catalog.marketStats(id) as Promise<Market>,

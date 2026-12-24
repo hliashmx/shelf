@@ -62,7 +62,7 @@ export function Shelf() {
         <label className="sort">
           <span className="visually-hidden">Sort by</span>
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-            <option value="added">Recently added</option>
+            <option value="added">Recent</option>
             <option value="artist">Artist</option>
             <option value="year">Year</option>
           </select>
@@ -76,7 +76,6 @@ export function Shelf() {
             onChange={(e) => setQ(e.target.value)}
           />
         </label>
-        <a className="pill" href="#/import">Import CSV</a>
       </div>
 
       {error && <p className="error">{error}</p>}

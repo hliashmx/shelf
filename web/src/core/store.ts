@@ -23,6 +23,8 @@ export interface Decision {
   vinylId: number | null; cdId: number | null; answers: OldAnswers & Partial<Record<Question, Level>>;
   shopVinyl: number | null; shopCd: number | null; shipVinyl?: number | null; shipCd?: number | null;
   choice: Choice | null; recommended: Choice | null; why?: string | null;
+  /** While waiting: the format and pressing to watch the price of. */
+  waitSide?: 'vinyl' | 'cd'; waitId?: number;
   updatedAt: string; u: number;
 }
 export interface Doc {
@@ -455,6 +457,8 @@ export class Store {
     const next = {
       vinylId: id(body.vinylId), cdId: id(body.cdId), answers, shopVinyl: price(body.shopVinyl), shopCd: price(body.shopCd),
       shipVinyl: price(body.shipVinyl), shipCd: price(body.shipCd), choice, why, recommended: side(body.recommended),
+      ...(choice === 'wait' && (body.waitSide === 'vinyl' || body.waitSide === 'cd') && id(body.waitId)
+        ? { waitSide: body.waitSide as 'vinyl' | 'cd', waitId: id(body.waitId)! } : {}),
     };
     // Looking at an old decision isn't a change: leave its date alone.
     const old = this.doc.decisions[key];

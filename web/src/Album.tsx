@@ -10,12 +10,8 @@ function formatDate(s: string) {
   return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-function ListsMenu({ release, reload }: { release: Release; reload: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [lists, setLists] = useState<ListSummary[]>([]);
-  const ref = useRef<HTMLDivElement>(null);
-  const load = useCallback(() => api.lists().then(setLists), []);
-  useEffect(() => { if (open) load(); }, [open, load]);
+/** Close an open menu on Escape or a click outside it. */
+function useClose(open: boolean, setOpen: (v: boolean) => void, ref: React.RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
@@ -24,7 +20,28 @@ function ListsMenu({ release, reload }: { release: Release; reload: () => void }
     addEventListener('mousedown', close);
     addEventListener('keydown', close);
     return () => { removeEventListener('mousedown', close); removeEventListener('keydown', close); };
-  }, [open]);
+  }, [open, setOpen, ref]);
+}
+
+function MoreMenu({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useClose(open, setOpen, ref);
+  return (
+    <div className="menu-wrap" ref={ref}>
+      <button className="pill more-btn" aria-label="More" aria-expanded={open} onClick={() => setOpen(!open)}>•••</button>
+      {open && <div className="menu menu-compact" onClick={() => setOpen(false)}>{children}</div>}
+    </div>
+  );
+}
+
+function ListsMenu({ release, reload }: { release: Release; reload: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [lists, setLists] = useState<ListSummary[]>([]);
+  const ref = useRef<HTMLDivElement>(null);
+  const load = useCallback(() => api.lists().then(setLists), []);
+  useEffect(() => { if (open) load(); }, [open, load]);
+  useClose(open, setOpen, ref);
 
   const n = release.lists.length;
   return (
@@ -65,25 +82,31 @@ function ListsMenu({ release, reload }: { release: Release; reload: () => void }
   );
 }
 
-function QueueButton({ release, reload }: { release: Release; reload: () => void }) {
-  const q = release.queue;
+/** One main thing to do, the lists, and the rest behind "More". */
+function Actions({ release: r, reload }: { release: Release; reload: () => void }) {
+  const q = r.queue;
+  const queued = !!q && !q.listenedAt;
+  const decidable = r.media === 'vinyl' || r.media === 'cd';
+  const buying = r.copies === 0 && decidable && !queued;
   const act = (p: Promise<unknown>) => p.then(reload);
-  if (q && !q.listenedAt) {
-    return (
-      <div className="queue-state">
-        <a className="pill pill-on" href="#/next">{Icon.check} {q.position === 1 ? 'Up next' : `#${q.position} in Listen next`}</a>
-        <button className="pill" onClick={() => act(api.queueListened(release.releaseId))}>Mark listened</button>
-        <button className="pill" onClick={() => act(api.queueRemove(release.releaseId))}>Remove</button>
-      </div>
-    );
-  }
   return (
-    <div className="queue-state">
-      <button className="pill pill-solid" onClick={() => act(api.queueAdd(release.releaseId))}>
-        {q?.listenedAt ? 'Listen again' : '+ Listen next'}
-      </button>
-      {q?.listenedAt && <span className="muted small">Listened {shortDate(q.listenedAt)}</span>}
-    </div>
+    <>
+      {queued && <p className="queue-line"><a href="#/next">{Icon.check} {q.position === 1 ? 'Up next' : `#${q.position} in Listen next`}</a></p>}
+      {q?.listenedAt && <p className="queue-line muted">Listened {shortDate(q.listenedAt)}</p>}
+      <div className="album-actions">
+        {queued ? <button className="pill pill-solid" onClick={() => act(api.queueListened(r.releaseId))}>Mark listened</button>
+          : buying ? <a className="pill pill-solid" href={`#/decide/${r.releaseId}`}>Vinyl or CD?</a>
+          : <button className="pill pill-solid" onClick={() => act(api.queueAdd(r.releaseId))}>{q?.listenedAt ? 'Listen again' : '+ Listen next'}</button>}
+        <ListsMenu release={r} reload={reload} />
+        {(queued || decidable) && (
+          <MoreMenu>
+            {buying && <button className="menu-item" onClick={() => act(api.queueAdd(r.releaseId))}>{q?.listenedAt ? 'Listen again' : 'Add to Listen next'}</button>}
+            {!buying && decidable && <a className="menu-item" href={`#/decide/${r.releaseId}`}>Vinyl or CD?</a>}
+            {queued && <button className="menu-item danger" onClick={() => act(api.queueRemove(r.releaseId))}>Remove from Listen next</button>}
+          </MoreMenu>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -221,11 +244,7 @@ export function Album({ id }: { id: number }) {
         <div className="album-info">
           <p className="album-artist">{r.artist}</p>
           <h1 className="album-title">{r.title}</h1>
-          <div className="album-actions">
-            <QueueButton release={r} reload={load} />
-            <ListsMenu release={r} reload={load} />
-            {(r.media === 'vinyl' || r.media === 'cd') && <a className="pill" href={`#/decide/${r.releaseId}`}>Vinyl or CD?</a>}
-          </div>
+          <Actions release={r} reload={load} />
           <dl className="details">
             {rows(details)}
             {rows(yours)}

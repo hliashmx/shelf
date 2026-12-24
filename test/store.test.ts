@@ -113,6 +113,11 @@ describe('decisions', () => {
     expect(db.saveDecision('m7', { choice: 'cd', why: 'space' }).why).toBe('space');
     expect(db.saveDecision('m7', { choice: 'cd', why: 'sleeve' }).why).toBeNull();
   });
+  it('remembers what to watch only while waiting', () => {
+    expect(db.saveDecision('m7', { choice: 'wait', waitSide: 'vinyl', waitId: 43 })).toMatchObject({ waitSide: 'vinyl', waitId: 43 });
+    expect(db.saveDecision('m7', { choice: 'wait', waitSide: 'tape', waitId: 43 }).waitId).toBeUndefined();
+    expect(db.saveDecision('m7', { choice: 'cd', waitSide: 'vinyl', waitId: 43 }).waitId).toBeUndefined();
+  });
   it('saving the same thing again does not count as a change', () => {
     db.saveDecision('m7', { choice: 'cd' });
     const u = db.doc.decisions.m7.u;

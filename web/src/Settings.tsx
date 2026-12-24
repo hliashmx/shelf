@@ -199,6 +199,11 @@ export function Settings() {
     <div className="settings">
       <div className="page-head"><h1>Settings</h1></div>
       <DiscogsBox />
+      <section className="settings-card">
+        <h2>Your collection</h2>
+        <p>Read it from Discogs again, or add albums from a Discogs CSV export. Nothing is deleted.</p>
+        <a className="pill" href="#/import">Update your collection</a>
+      </section>
       <TasteBox />
       <SyncBox />
       <BackupBox />

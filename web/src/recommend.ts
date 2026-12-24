@@ -93,10 +93,11 @@ function weigh({ taste: t, answers: a, prices: p, artist, sides }: Input): Push[
 }
 
 /** The most you'd reasonably pay: your usual price, stretched for an album you love. */
-function limit(i: Input, side: Side): number | null {
-  const usual = side === 'vinyl' ? i.taste.vinylPrice : i.taste.cdPrice;
-  return usual === null || (i.answers.urgent ?? 0) >= 2 ? null : cents(usual * (1 + 0.2 * (i.answers.love ?? 1)));
+export function mostYoudPay(t: Taste, a: Answers, side: Side): number | null {
+  const usual = side === 'vinyl' ? t.vinylPrice : t.cdPrice;
+  return usual === null ? null : cents(usual * (1 + 0.2 * (a.love ?? 1)));
 }
+const limit = (i: Input, side: Side) => ((i.answers.urgent ?? 0) >= 2 ? null : mostYoudPay(i.taste, i.answers, side));
 
 const lower = (s: string) => (/^(CD|Discogs)\b/.test(s) ? s : s[0].toLowerCase() + s.slice(1));
 

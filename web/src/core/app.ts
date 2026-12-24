@@ -53,7 +53,7 @@ export const sync = new GitHubSync(store, () => settings.sync, ls);
 
 /** Forget everything kept on this device (the synced copy on GitHub stays). */
 export function forgetDevice() {
-  for (const k of ['shelf:doc', 'shelf:covers', 'shelf:discogsToken', 'shelf:syncRepo', 'shelf:syncToken', 'shelf:syncAt']) ls.removeItem(k);
+  for (const k of ['shelf:doc', 'shelf:covers', 'shelf:discogsToken', 'shelf:syncRepo', 'shelf:syncToken', 'shelf:syncAt', 'shelf:searches']) ls.removeItem(k);
   if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('shelf-discogs-cache');
 }
 

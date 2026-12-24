@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, discogsStatus, type DiscogsStatus, type SearchResult } from './api.ts';
 import { Sleeve } from './Cover.tsx';
+import { Icons } from './icons.tsx';
 
 type Fmt = 'all' | 'vinyl' | 'cd';
 
@@ -8,6 +9,21 @@ function readHash() {
   const p = new URLSearchParams(location.hash.split('?')[1] ?? '');
   return { q: p.get('q') ?? '', f: (['vinyl', 'cd'].includes(p.get('f') ?? '') ? p.get('f') : 'all') as Fmt };
 }
+
+// The last few searches that found something, on this device only.
+const RECENT = 'shelf:searches';
+const readRecent = (): string[] => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+};
+const saveRecent = (list: string[]) => {
+  try { localStorage.setItem(RECENT, JSON.stringify(list)); } catch { /* storage full: not worth an error */ }
+  return list;
+};
 
 const formatLine = (r: SearchResult) =>
   r.format.filter((f) => !/^\d+$/.test(f)).slice(0, 4).join(' · ');
@@ -21,6 +37,7 @@ export function Search() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState<DiscogsStatus | null>(null);
+  const [recent, setRecent] = useState(readRecent);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { discogsStatus().then(setStatus); }, []);
@@ -32,7 +49,12 @@ export function Search() {
     setBusy(true);
     setError('');
     api.search(query.q, query.f, 1)
-      .then((r) => { if (live) { setResults(r.results); setMeta(r); } })
+      .then((r) => { 
+        if (!live) return;
+        setResults(r.results);
+        setMeta(r);
+        if (r.items > 0) setRecent((old) => saveRecent([query.q, ...old.filter((x) => x.toLowerCase() !== query.q.toLowerCase())].slice(0, 8)));
+      })
       .catch((e) => live && setError(e.message))
       .finally(() => live && setBusy(false));
     return () => { live = false; };
@@ -78,10 +100,10 @@ export function Search() {
         <p className="muted">Find the exact pressing by artist, album or barcode.</p>
       </header>
       <form className="search-bar" onSubmit={(e) => { e.preventDefault(); run(input, query.f); }}>
-        <label className="search-field">
-          <span className="visually-hidden">Artist, album or barcode</span>
-          <input ref={inputRef} type="search" placeholder="Artist, album or barcode" value={input} onChange={(e) => setInput(e.target.value)} />
-        </label>
+        <div className="search-field">
+          <input aria-label="Artist, album or barcode" ref={inputRef} type="search" placeholder="Artist, album or barcode" value={input} onChange={(e) => setInput(e.target.value)} />
+          <button className="search-go" aria-label="Search" disabled={!input.trim() || busy}>{Icons.search}</button>
+        </div>
         <div className="segmented" role="group" aria-label="Format">
           {(['all', 'vinyl', 'cd'] as const).map((m) => (
             <button type="button" key={m} aria-pressed={query.f === m} onClick={() => run(input, m)}>
@@ -89,10 +111,18 @@ export function Search() {
             </button>
           ))}
         </div>
-        <button className="pill pill-solid" disabled={!input.trim() || busy}>Search</button>
       </form>
 
       {error && <p className="error" role="alert">{error}</p>}
+
+      {!query.q && recent.length > 0 && (
+        <div className="recent">
+          <p className="small muted">Recent searches <button className="link-btn" onClick={() => setRecent(saveRecent([]))}>Clear</button></p>
+          <div className="chips">
+            {recent.map((r) => <button key={r} className="pill" onClick={() => { setInput(r); run(r, query.f); }}>{r}</button>)}
+          </div>
+        </div>
+      )}
 
       {meta && (
         <p className="result-meta muted">

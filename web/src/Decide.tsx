@@ -79,11 +79,11 @@ function Pushes({ v }: { v: Verdict }) {
 }
 
 function PriceCard({
-  album, side, options, selected, suggested, onSelect, markets, shop, onShop, ship, onShip, recommended, chosen, onChoose,
+  album, side, options, selected, suggested, onSelect, markets, shop, onShop, ship, onShip, recommended, chosen,
 }: {
   album: { title: string; artist: string }; side: Side; options: DecideOption[]; selected: number | null; suggested: boolean;
   onSelect: (id: number) => void; markets: Record<number, MarketState>; shop: string; onShop: (v: string) => void;
-  ship: string; onShip: (v: string) => void; recommended: boolean; chosen: boolean; onChoose: () => void;
+  ship: string; onShip: (v: string) => void; recommended: boolean; chosen: boolean;
 }) {
   const name = label(side);
   const opt = options.find((o) => o.releaseId === selected);
@@ -96,11 +96,12 @@ function PriceCard({
     );
   }
   const market = selected ? markets[selected] : undefined;
+  const typed = [parseEuro(ship) && `${euro(parseEuro(ship)!)} shipping`, parseEuro(shop) && `${euro(parseEuro(shop)!)} in a shop`].filter(Boolean).join(', ');
   return (
     <div className={`price-card${recommended ? ' recommended' : ''}${chosen ? ' chosen' : ''}`}>
       <div className="price-head">
         <h2>{name}</h2>
-        {recommended && <span className="tag tag-go">Recommended</span>}
+        {chosen ? <span className="tag tag-go">Your choice</span> : recommended && <span className="tag tag-go">Recommended</span>}
       </div>
       {opt && (
         <a href={`#/release/${opt.releaseId}`} className="price-cover">
@@ -142,12 +143,11 @@ function PriceCard({
         )}
       </div>
 
-      <EuroInput label={`${name} shipping from Discogs, in euros`} hint="Shipping" value={ship} onChange={onShip} />
-      <EuroInput label={`${name} price in a shop, in euros`} hint="Price you saw in a shop" value={shop} onChange={onShop} />
-
-      <button className={`pill ${chosen ? 'pill-on' : recommended ? 'pill-solid' : ''} choose`} onClick={onChoose} aria-pressed={chosen}>
-        {chosen ? `✓ You chose ${name}` : `Choose ${name}`}
-      </button>
+      <details className="fold add-price">
+        <summary>{typed || 'Add a price'}</summary>
+        <EuroInput label={`${name} shipping from Discogs, in euros`} hint="Shipping from Discogs" value={ship} onChange={onShip} />
+        <EuroInput label={`${name} price in a shop, in euros`} hint="Price you saw in a shop" value={shop} onChange={onShop} />
+      </details>
     </div>
   );
 }
@@ -163,6 +163,7 @@ export function Decide({ id }: { id: number }) {
   const [ship, setShip] = useState({ vinyl: '', cd: '' });
   const [choice, setChoice] = useState<Saved['choice']>(null);
   const [saidThen, setSaidThen] = useState<Saved['recommended']>(null); // the verdict when you chose
+  const [watch, setWatch] = useState<{ waitSide?: Side; waitId?: number }>({}); // whose price to follow while waiting
   const [why, setWhy] = useState<string | null>(null);
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [markets, setMarkets] = useState<Record<number, MarketState>>({});
@@ -186,6 +187,7 @@ export function Decide({ id }: { id: number }) {
       setChoice(s.choice);
       setSaidThen(s.recommended);
       setWhy(s.why ?? null);
+      setWatch({ waitSide: s.waitSide, waitId: s.waitId });
       if (t && questionsFor(t, { vinyl: !!d.vinyl.length, cd: !!d.cd.length }).every((q) => a[q] !== undefined)) setStep('result');
     }).catch((e) => { if (!gone) setError(e.message); });
     return () => { gone = true; };
@@ -229,11 +231,11 @@ export function Decide({ id }: { id: number }) {
     const t = setTimeout(() => {
       api.decideSave(o.albumKey, {
         vinylId: pinned.vinyl, cdId: pinned.cd, answers, shopVinyl: parseEuro(shop.vinyl), shopCd: parseEuro(shop.cd),
-        shipVinyl: parseEuro(ship.vinyl), shipCd: parseEuro(ship.cd), choice, why, recommended: choice ? saidThen : v.kind,
+        shipVinyl: parseEuro(ship.vinyl), shipCd: parseEuro(ship.cd), choice, why, ...watch, recommended: choice ? saidThen : v.kind,
       }).then(() => setLesson(api.lesson())).catch((e) => setError(e.message));
     }, 400);
     return () => clearTimeout(t);
-  }, [o, v?.kind, checking, pinned, answers, shop, ship, choice, saidThen, why]);
+  }, [o, v?.kind, checking, pinned, answers, shop, ship, choice, saidThen, why, watch]);
 
   const answer = (a: Level) => {
     if (typeof step !== 'number') return;
@@ -263,6 +265,7 @@ export function Decide({ id }: { id: number }) {
     setChoice(next);
     setWhy(null);
     setSaidThen(next && v ? v.kind : null);
+    setWatch(next === 'wait' && v?.side && ids[v.side] ? { waitSide: v.side, waitId: ids[v.side]! } : {});
     // Keep the pressing you chose, whatever prices do later.
     if (next === 'vinyl' || next === 'cd') setPinned((p) => ({ ...p, [next]: ids[next] }));
   };
@@ -325,6 +328,16 @@ export function Decide({ id }: { id: number }) {
             <p>{v.reason}</p>
             {v.notes.map((n) => <p key={n} className="muted">{n}</p>)}
             {!checking && v.flip && <p className="flip">{v.flip}</p>}
+            <div className="chips choices" role="group" aria-label="Your choice">
+              {([v.kind, 'vinyl', 'cd', 'wait', 'skip'] as const)
+                .filter((c, i, a) => a.indexOf(c) === i && ((c !== 'vinyl' && c !== 'cd') || have[c]))
+                .map((c) => (
+                  <button key={c} className={`pill${choice === c ? ' pill-on' : c === v.kind && !choice ? ' pill-solid' : ''}`} aria-pressed={choice === c} onClick={() => choose(c)}>
+                    {choice === c && '✓ '}{c === 'wait' ? 'Wait for now' : c === 'skip' ? 'Skip it' : `Choose ${label(c)}`}
+                  </button>
+                ))}
+            </div>
+            {choice === 'wait' && watch.waitId && <p className="small muted">Find it under <a href="#/wishlist?show=waiting">Waiting</a> if it’s on your wishlist. Shelf checks the price again when you look there.</p>}
           </div>
 
           {reasons && (
@@ -347,7 +360,12 @@ export function Decide({ id }: { id: number }) {
             </div>
           )}
 
-          <Pushes v={v} />
+          {v.pushes.length > 0 && (
+            <details className="fold why-fold">
+              <summary>See what pushed each way</summary>
+              <Pushes v={v} />
+            </details>
+          )}
 
           <div className="compare">
             {SIDES.map((side) => (
@@ -366,15 +384,7 @@ export function Decide({ id }: { id: number }) {
                 onShip={(s) => setShip((x) => ({ ...x, [side]: s }))}
                 recommended={v.kind === side}
                 chosen={choice === side}
-                onChoose={() => choose(side)}
               />
-            ))}
-          </div>
-          <div className="chips other-choices">
-            {(['wait', 'skip'] as const).map((c) => (
-              <button key={c} className={`pill${choice === c ? ' pill-on' : v.kind === c ? ' pill-solid' : ''}`} aria-pressed={choice === c} onClick={() => choose(c)}>
-                {choice === c ? '✓ ' : ''}{c === 'wait' ? 'Wait for now' : 'Skip this album'}
-              </button>
             ))}
           </div>
           <p className="small muted center-text">
