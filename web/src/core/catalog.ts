@@ -218,12 +218,20 @@ export class Catalog {
 
   /** Other pressings of the same album (Discogs "master" versions). */
   async versions(masterId: number) {
-    const data = await this.memoized(`versions:${masterId}`, 30 * 60_000, () =>
-      this.discogs.get<{
-        versions: { id: number; title: string; format: string; label: string; country: string; released: string; catno: string; major_formats?: string[] }[];
-      }>(`/masters/${masterId}/versions?per_page=100&sort=released&sort_order=asc`),
-    );
-    return data.versions.map((v) => {
+    type Page = {
+      pagination?: { pages: number };
+      versions: { id: number; title: string; format: string; label: string; country: string; released: string; catno: string; major_formats?: string[] }[];
+    };
+    const versions = await this.memoized(`versions:${masterId}`, 30 * 60_000, async () => {
+      const get = (page: number) => this.discogs.get<Page>(`/masters/${masterId}/versions?per_page=100&sort=released&sort_order=asc&page=${page}`);
+      const first = await get(1);
+      const all = [...first.versions];
+      // Oldest first, so the pressings in shops now are on the last pages: take up to three of those.
+      const pages = first.pagination?.pages ?? 1;
+      for (let p = Math.max(2, pages - 2); p <= pages; p++) all.push(...(await get(p)).versions);
+      return [...new Map(all.map((v) => [v.id, v])).values()];
+    });
+    return versions.map((v) => {
       const media = mediaOf(v.major_formats ?? []);
       const format = media === 'cd' && !/\bCD/.test(v.format) ? `CD, ${v.format}`
         : media === 'vinyl' && !/LP|Vinyl|"/.test(v.format) ? `Vinyl, ${v.format}` : v.format;

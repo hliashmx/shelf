@@ -3,7 +3,7 @@ import { Discogs } from '../web/src/core/discogs.ts';
 import { Catalog, FRESH_MS, artistText, formatText, mediaOf, splitSearchTitle } from '../web/src/core/catalog.ts';
 import { memoryKV } from '../web/src/core/kv.ts';
 import { Store } from '../web/src/core/store.ts';
-import { listening, pickDefault } from '../web/src/core/decide.ts';
+import { candidates, listening, pickBuy, pickDefault } from '../web/src/core/decide.ts';
 
 const TOKEN = 'secret-test-token-1234567890';
 
@@ -132,5 +132,25 @@ describe('decision helpers', () => {
     expect(pickDefault(list, 99)?.releaseId).toBe(3);
     expect(pickDefault(list, 2)?.releaseId).toBe(2);
     expect(pickDefault([], 1)).toBeNull();
+    expect(candidates(list, 99)).toEqual([3, 2]);
+    expect(candidates([list[0]], 99)).toEqual([1]);
+  });
+  it('picks a pressing to buy without inventing prices', () => {
+    const p = (m: Record<number, number>) => (id: number) => m[id] ?? null;
+    expect(pickBuy([1, 2, 3], p({ 1: 20, 2: 18 }))).toBe(1);
+    expect(pickBuy([1, 2, 3], p({ 1: 20, 3: 10 }))).toBe(3);
+    expect(pickBuy([1, 2], p({}))).toBe(1);
+    expect(pickBuy([], p({}))).toBeNull();
+  });
+  it('loads the oldest and the newest pressings of a popular album', async () => {
+    const { discogs, calls } = fakeDiscogs({
+      '/masters/7/versions': (u) => {
+        const page = Number(u.searchParams.get('page'));
+        return { pagination: { pages: 9 }, versions: [{ id: page, title: 'x', format: 'LP', label: '', country: '', released: '2000', catno: '', major_formats: ['Vinyl'] }] };
+      },
+    });
+    const c = new Catalog(new Store(), discogs, memoryKV(), memStorage());
+    expect((await c.versions(7)).map((v) => v.releaseId)).toEqual([1, 7, 8, 9]);
+    expect(calls).toHaveLength(4);
   });
 });

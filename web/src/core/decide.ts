@@ -7,13 +7,28 @@ const SKIP = /Unofficial|Promo|Test Pressing|Bootleg|Transcription/i;
 const NICHE = /Box Set|Single|Mixed|Club Edition|Sampler|Shape|Picture Disc/i;
 const NEAR = new Set(['Europe', 'Greece', 'Netherlands', 'Germany', 'UK', 'UK & Europe', 'EU', 'France', 'Italy', 'Spain', 'Belgium']);
 
-/** The pressing to suggest first: the one you started from, else a regular, recent European one. */
-export function pickDefault(options: Option[], startId: number): Option | null {
-  if (!options.length) return null;
+/** Best suggestion first: the one you started from, then regular, recent European ones. */
+export function rankOptions(options: Option[], startId: number): Option[] {
   const score = (o: Option) =>
     (o.releaseId === startId ? 1000 : 0) + (SKIP.test(o.format) ? -500 : 0) + (NICHE.test(o.format) ? -20 : 0) +
     (NEAR.has(o.country) ? 15 : 0) + (o.year ?? 0) / 1000;
-  return [...options].sort((a, b) => score(b) - score(a))[0];
+  return [...options].sort((a, b) => score(b) - score(a));
+}
+export const pickDefault = (options: Option[], startId: number): Option | null => rankOptions(options, startId)[0] ?? null;
+
+/** The few pressings worth checking prices for: no bootlegs or promos unless that is all there is. */
+export function candidates(options: Option[], startId: number, n = 4): number[] {
+  const ranked = rankOptions(options, startId);
+  const regular = ranked.filter((o) => o.releaseId === startId || !(SKIP.test(o.format) || NICHE.test(o.format)));
+  return (regular.length ? regular : ranked).slice(0, n).map((o) => o.releaseId);
+}
+
+/** Which candidate to buy: the first one unless another is over 15% cheaper. Unknown prices never win. */
+export function pickBuy(ids: number[], price: (id: number) => number | null): number | null {
+  const priced = ids.map((id) => ({ id, p: price(id) })).filter((x): x is { id: number; p: number } => x.p !== null);
+  if (!priced.length) return ids[0] ?? null;
+  const cheapest = priced.reduce((a, b) => (b.p < a.p ? b : a));
+  return priced[0].p * 0.85 <= cheapest.p ? priced[0].id : cheapest.id;
 }
 
 /** Length and sides from a tracklist ("4:32" durations, "A1"/"B2" positions). */
@@ -47,7 +62,8 @@ export async function options(catalog: Catalog, releaseId: number) {
     listening: listening(r.tracklist),
     vinyl,
     cd,
-    defaults: { vinyl: pickDefault(vinyl, r.id)?.releaseId ?? null, cd: pickDefault(cd, r.id)?.releaseId ?? null },
+    candidates: { vinyl: candidates(vinyl, r.id), cd: candidates(cd, r.id) },
+    shelf: catalog.store.shelfFacts(facts.artist, r.title, new Set(all.map((v) => v.releaseId))),
     saved: catalog.store.decision(albumKey),
   };
 }

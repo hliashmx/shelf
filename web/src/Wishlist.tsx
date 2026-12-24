@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, type WishItem } from './api.ts';
 import { Sleeve } from './Cover.tsx';
 
+const DECIDED = { vinyl: 'Decided: Vinyl', cd: 'Decided: CD', wait: 'Waiting', skip: 'Skipping' };
 type F = 'all' | 'vinyl' | 'cd';
 type Sort = 'added' | 'artist' | 'year';
 const sortKey = (a: string) => a.replace(/^the\s+/i, '').toLowerCase();
@@ -88,7 +89,7 @@ export function Wishlist() {
               {i.owned && <span className="tag tag-go tile-tag">In your collection</span>}
             </a>
             <a className={`decide-chip${i.decided ? ' done' : ''}`} href={`#/decide/${i.releaseId}`}>
-              {i.decided ? `Decided: ${i.decided === 'vinyl' ? 'Vinyl' : 'CD'}` : 'Vinyl or CD?'}
+              {i.decided ? DECIDED[i.decided] : 'Vinyl or CD?'}
             </a>
           </li>
         ))}

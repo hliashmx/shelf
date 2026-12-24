@@ -108,6 +108,30 @@ describe('decisions', () => {
     expect(d).toMatchObject({ answers: { artwork: true }, shopCd: 5.5, shopVinyl: null, choice: null, vinylId: 3 });
     expect(() => db.saveDecision('../x', {})).toThrow(BadRequest);
   });
+  it('keeps answers on the scale, waiting, and a reason that fits the choice', () => {
+    expect(db.saveDecision('m7', { answers: { love: 3, listen: 7, jump: '1' }, choice: 'wait', why: 'sleeve' })).toMatchObject({ answers: { love: 3 }, choice: 'wait', why: null });
+    expect(db.saveDecision('m7', { choice: 'cd', why: 'space' }).why).toBe('space');
+    expect(db.saveDecision('m7', { choice: 'cd', why: 'sleeve' }).why).toBeNull();
+  });
+  it('saving the same thing again does not count as a change', () => {
+    db.saveDecision('m7', { choice: 'cd' });
+    const u = db.doc.decisions.m7.u;
+    now += 5000;
+    db.saveDecision('m7', { choice: 'cd' });
+    expect(db.doc.decisions.m7.u).toBe(u);
+  });
+  it('taste: nothing until set, cleaned, and the newer one wins a merge', () => {
+    expect(db.taste()).toBeNull();
+    const t = { sound: 1, sleeve: 3, ease: 0, cost: 9, space: 1, vinylPrice: 25, cdPrice: -1, learnedAt: 0 } as never;
+    expect(db.saveTaste(t)).toMatchObject({ sound: 1, sleeve: 3, ease: 0, cost: 2, vinylPrice: 25, cdPrice: null });
+    now += 1000;
+    const phone = new Store(structuredClone(db.doc), undefined, () => now);
+    phone.saveTaste({ ...phone.taste()!, sleeve: 0 });
+    expect(merge(db.doc, phone.doc).taste?.sleeve).toBe(0);
+    expect(merge(phone.doc, db.doc).taste?.sleeve).toBe(0);
+    const { taste: _, ...older } = db.doc; // a file from before this existed
+    expect(merge(older as never, phone.doc).taste?.sleeve).toBe(0);
+  });
 });
 
 describe('merging two devices', () => {

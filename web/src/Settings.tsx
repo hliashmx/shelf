@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { discogs, forgetDevice, settings, store, sync } from './core/app.ts';
 import { merge, parseDoc } from './core/store.ts';
-import { changed, discogsStatus, resetDiscogsStatus, type DiscogsStatus } from './api.ts';
+import { TasteForm } from './Taste.tsx';
+import { api, changed, discogsStatus, resetDiscogsStatus, type DiscogsStatus } from './api.ts';
 
 const ago = (ms: number) => {
   const s = Math.round((Date.now() - ms) / 1000);
@@ -138,6 +139,18 @@ function SyncBox() {
   );
 }
 
+function TasteBox() {
+  const [saved, setSaved] = useState(false);
+  return (
+    <section className="settings-card">
+      <h2>Vinyl or CD</h2>
+      <p>What usually matters to you. The vinyl-or-CD helper weighs every album against this.</p>
+      <TasteForm start={api.taste()} button="Save" onSaved={() => setSaved(true)} />
+      {saved && <p className="muted" role="status">Saved.</p>}
+    </section>
+  );
+}
+
 function BackupBox() {
   const input = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
@@ -186,6 +199,7 @@ export function Settings() {
     <div className="settings">
       <div className="page-head"><h1>Settings</h1></div>
       <DiscogsBox />
+      <TasteBox />
       <SyncBox />
       <BackupBox />
       <p className="small muted center-text">

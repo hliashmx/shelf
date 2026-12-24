@@ -3,6 +3,7 @@
 // Every record carries `u` (when it last changed) so two devices can be merged:
 // the newer record wins, and deletions leave a dated note in `gone`.
 
+import { BASE_TASTE, QUESTIONS, REASONS, type Level, type Question, type Taste } from '../recommend.ts';
 import { artistSortKey, cleanArtist, type CsvItem, type Media } from './csv.ts';
 
 export class NotFound extends Error {}
@@ -15,9 +16,13 @@ export interface CopyRow {
 }
 export interface QueueRow { pos: number; addedAt: string; listenedAt: string | null; u: number }
 export interface ListRow { name: string; createdAt: string; pos: number; items: { releaseId: number; addedAt: string }[]; u: number }
+export type Choice = 'vinyl' | 'cd' | 'wait' | 'skip';
+/** The three yes/no answers from before the scale. Still read, no longer asked. */
+export interface OldAnswers { artwork?: boolean; fullPlay?: boolean; skip?: boolean }
 export interface Decision {
-  vinylId: number | null; cdId: number | null; answers: { artwork?: boolean; fullPlay?: boolean; skip?: boolean };
-  shopVinyl: number | null; shopCd: number | null; choice: 'vinyl' | 'cd' | null; recommended: 'vinyl' | 'cd' | null;
+  vinylId: number | null; cdId: number | null; answers: OldAnswers & Partial<Record<Question, Level>>;
+  shopVinyl: number | null; shopCd: number | null; shipVinyl?: number | null; shipCd?: number | null;
+  choice: Choice | null; recommended: Choice | null; why?: string | null;
   updatedAt: string; u: number;
 }
 export interface Doc {
@@ -27,6 +32,7 @@ export interface Doc {
   queue: Record<string, QueueRow>;
   lists: Record<string, ListRow>;
   decisions: Record<string, Decision>;
+  taste: (Taste & { u: number }) | null;
   lastImport: { at: string; filename: string | null; rows: number; u: number } | null;
   gone: Record<string, number>;
 }
@@ -35,7 +41,7 @@ export interface ReleaseFields { id: number; artist: string; title: string; labe
 export interface ImportSummary { rows: number; added: number; updated: number; skipped: { line: number; reason: string }[]; notInFile: number }
 export type SortKey = 'added' | 'artist' | 'year';
 
-export const emptyDoc = (): Doc => ({ v: 1, releases: {}, items: {}, queue: {}, lists: {}, decisions: {}, lastImport: null, gone: {} });
+export const emptyDoc = (): Doc => ({ v: 1, releases: {}, items: {}, queue: {}, lists: {}, decisions: {}, taste: null, lastImport: null, gone: {} });
 
 /** "YYYY-MM-DD HH:MM:SS" in UTC, the format the pages already show. */
 export const stamp = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
@@ -65,6 +71,7 @@ export function merge(a: Doc, b: Doc): Doc {
     }
     return out;
   }
+  const ta = a.taste ?? null, tb = b.taste ?? null;
   const la = a.lastImport, lb = b.lastImport;
   return {
     v: 1,
@@ -73,6 +80,7 @@ export function merge(a: Doc, b: Doc): Doc {
     queue: pick('queue', a.queue, b.queue),
     lists: pick('lists', a.lists, b.lists),
     decisions: pick('decisions', a.decisions, b.decisions),
+    taste: !ta ? tb : !tb ? ta : tb.u > ta.u ? tb : ta,
     lastImport: !la ? lb : !lb ? la : lb.u > la.u ? lb : la,
     gone,
   };
@@ -85,6 +93,8 @@ export function parseDoc(text: string | null | undefined): Doc {
   if (!d || typeof d !== 'object' || d.v !== 1) throw new Error('This isn’t a Shelf data file.');
   return { ...emptyDoc(), ...d } as Doc;
 }
+
+const isLevel = (v: unknown): v is Level => v === 0 || v === 1 || v === 2 || v === 3;
 
 const cleanName = (name: unknown) => {
   const n = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
@@ -432,17 +442,62 @@ export class Store {
       return Number.isFinite(n) && n >= 0 && n < 100_000 ? Math.round(n * 100) / 100 : null;
     };
     const id = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : null);
-    const side = (v: unknown) => (v === 'vinyl' || v === 'cd' ? v : null);
+    const side = (v: unknown) => ((v === 'vinyl' || v === 'cd' || v === 'wait' || v === 'skip' ? v : null) as Choice | null);
+    const given = body.answers as Record<string, unknown> | undefined;
     const answers: Decision['answers'] = {};
     for (const k of ['artwork', 'fullPlay', 'skip'] as const) {
-      const a = (body.answers as Record<string, unknown> | undefined)?.[k];
+      const a = given?.[k];
       if (typeof a === 'boolean') answers[k] = a;
     }
-    this.doc.decisions[key] = {
+    for (const k of QUESTIONS) if (isLevel(given?.[k])) answers[k] = given![k] as Level;
+    const choice = side(body.choice);
+    const why = choice === 'vinyl' || choice === 'cd' ? REASONS[choice].find((r) => r.why === body.why)?.why ?? null : null;
+    const next = {
       vinylId: id(body.vinylId), cdId: id(body.cdId), answers, shopVinyl: price(body.shopVinyl), shopCd: price(body.shopCd),
-      choice: side(body.choice), recommended: side(body.recommended), updatedAt: this.now(), u: this.t(),
+      shipVinyl: price(body.shipVinyl), shipCd: price(body.shipCd), choice, why, recommended: side(body.recommended),
+    };
+    // Looking at an old decision isn't a change: leave its date alone.
+    const old = this.doc.decisions[key];
+    if (!old || canon({ ...old, updatedAt: 0, u: 0 }) !== canon({ ...next, updatedAt: 0, u: 0 })) {
+      this.doc.decisions[key] = { ...next, updatedAt: this.now(), u: this.t() };
+      this.commit();
+    }
+    return this.decision(key)!;
+  }
+
+  /* ---------- What usually matters to you ---------- */
+
+  taste(): Taste | null {
+    if (!this.doc.taste) return null;
+    const { u: _, ...t } = this.doc.taste;
+    return { ...BASE_TASTE, ...t };
+  }
+  /** Saving counts as having dealt with every overrule so far. */
+  saveTaste(body: Taste): Taste {
+    const pick = <T,>(v: T, ok: boolean, d: T) => (ok ? v : d);
+    const level = (k: 'sleeve' | 'ease' | 'cost' | 'space') => pick(body[k], isLevel(body[k]), BASE_TASTE[k]);
+    const usual = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 100_000 ? Math.round(v * 100) / 100 : null);
+    const u = this.t();
+    this.doc.taste = {
+      sound: pick(body.sound, [-2, -1, 0, 1, 2].includes(body.sound), BASE_TASTE.sound),
+      sleeve: level('sleeve'), ease: level('ease'), cost: level('cost'), space: level('space'),
+      vinylPrice: usual(body.vinylPrice), cdPrice: usual(body.cdPrice), learnedAt: u, u,
     };
     this.commit();
-    return this.decision(key)!;
+    return this.taste()!;
+  }
+
+  /** Copies on your shelf per format: of this album, and of anything by this artist. */
+  shelfFacts(artist: string, title: string, releaseIds: Set<number>) {
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const owned = { vinyl: 0, cd: 0 }, byArtist = { vinyl: 0, cd: 0 };
+    for (const c of Object.values(this.doc.items)) {
+      const r = this.doc.releases[c.releaseId];
+      if (!r || r.media === 'other') continue;
+      const sameArtist = same(r.artist, artist);
+      if (releaseIds.has(c.releaseId) || (sameArtist && same(r.title, title))) owned[r.media]++;
+      else if (sameArtist && !/^various/i.test(artist)) byArtist[r.media]++;
+    }
+    return { owned, artist: byArtist };
   }
 }

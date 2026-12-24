@@ -1,8 +1,8 @@
 # Shelf
 
 A personal music collection app that runs entirely in the browser: a cover-first shelf,
-Discogs search, Listen next, lists, your Discogs wishlist, and a short vinyl-or-CD helper
-with Discogs marketplace prices. Works on a phone and as a Home Screen app.
+Discogs search, Listen next, lists, your Discogs wishlist, and a vinyl-or-CD helper that weighs
+what matters to you, your shelf and Discogs marketplace prices. Works on a phone and as a Home Screen app.
 
 There is no server. The site is static files (GitHub Pages); everything personal stays
 with you:

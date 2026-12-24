@@ -373,7 +373,26 @@ button.menu-item { width: 100%; border: 0; background: none; font: inherit; font
 .decide-card p { margin: 0 0 12px; }
 .decide-card .pill.big { height: 48px; padding: 0 32px; font-size: 16px; margin-top: 16px; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.yes-no { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 32px 0 20px; }
+.scale { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 32px 0 20px; }
+.scale .answer { font-size: 16px; }
+.taste { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; text-align: left; margin-top: 20px; width: 100%; }
+.taste-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.taste-row select { flex: none; width: 150px; background-color: var(--bg); }
+.taste-prices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.taste .pill { justify-self: center; }
+.settings-card .taste { justify-items: stretch; margin-top: 0; }
+.settings-card .taste .pill { justify-self: start; }
+.flip { color: var(--accent); font-weight: 600; }
+.ask-why { background: var(--surface); border-radius: 18px; box-shadow: 0 0 0 1px var(--line); padding: 16px 20px; margin: 0 auto 24px; max-width: 600px; text-align: center; }
+.ask-why p { margin: 0 0 12px; }
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.other-choices { margin-top: 20px; }
+.pushes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; }
+.pushes h2 { margin: 0 0 10px; font-family: var(--serif); font-weight: 600; font-size: 20px; }
+.pushes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.pushes li { display: grid; gap: 6px; font-size: 15px; }
+.push-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.push-bar span { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
 .answer {
   font: inherit; font-size: 19px; font-weight: 600; min-height: 64px; border-radius: 16px; border: 0; cursor: pointer;
   background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line);
@@ -467,7 +486,9 @@ button, a, input, select { touch-action: manipulation; }
   .euro-input input { font-size: 17px !important; }
   .choose { font-size: 14px; padding: 0 8px; }
   .decide-card { margin-top: 3vh; }
-  .yes-no { margin-top: 24px; }
+  .scale { margin-top: 24px; grid-template-columns: 1fr 1fr; }
+  .pushes { gap: 14px; }
+  .taste-row select { width: 168px; }
   .pair { grid-template-columns: 1fr; }
   .qr { max-width: 260px; }
   .album-body { grid-template-columns: 1fr; }

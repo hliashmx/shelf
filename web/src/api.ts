@@ -1,6 +1,7 @@
 import { catalog, discogs, store } from './core/app.ts';
 import { parseDiscogsCsv } from './core/csv.ts';
-import { BadRequest } from './core/store.ts';
+import { BadRequest, type Choice, type OldAnswers } from './core/store.ts';
+import { applyLearned, learn, type Answers, type BySide, type Lesson, type Taste } from './recommend.ts';
 import { factsOf, formatText, type DRelease } from './core/catalog.ts';
 import { options } from './core/decide.ts';
 
@@ -119,7 +120,7 @@ export interface WishItem {
   notes: string;
   masterId: number | null;
   owned: boolean;
-  decided: 'vinyl' | 'cd' | null;
+  decided: Choice | null;
 }
 
 export interface Market {
@@ -142,11 +143,14 @@ export interface DecideOption {
 export interface Saved {
   vinylId: number | null;
   cdId: number | null;
-  answers: { artwork?: boolean; fullPlay?: boolean; skip?: boolean };
+  answers: OldAnswers & Answers;
   shopVinyl: number | null;
   shopCd: number | null;
-  choice: 'vinyl' | 'cd' | null;
-  recommended: 'vinyl' | 'cd' | null;
+  shipVinyl?: number | null;
+  shipCd?: number | null;
+  choice: Choice | null;
+  recommended: Choice | null;
+  why?: string | null;
   updatedAt?: string;
 }
 
@@ -156,7 +160,8 @@ export interface DecideOptions {
   listening: { tracks: number; minutes: number | null; sides: number | null };
   vinyl: DecideOption[];
   cd: DecideOption[];
-  defaults: { vinyl: number | null; cd: number | null };
+  candidates: BySide<number[]>;
+  shelf: { owned: BySide<number>; artist: BySide<number> };
   saved: Saved | null;
 }
 
@@ -287,6 +292,17 @@ export const api = {
   market: (id: number) => catalog.marketStats(id) as Promise<Market>,
   decideOptions: (id: number) => options(catalog, id) as Promise<DecideOptions>,
   decideSave: (key: string, s: Saved) => run(() => store.saveDecision(key, s as unknown as Record<string, unknown>) as Saved),
+  taste: () => store.taste(),
+  tasteSave: (t: Taste) => store.saveTaste(t),
+  lesson: (): Lesson | null => {
+    const t = store.taste();
+    return t && learn(t, Object.values(store.decisions()));
+  },
+  /** Take the offered change, or keep things as they are. Either way it isn't offered again for these albums. */
+  lessonAnswer: (l: Lesson, yes: boolean) => {
+    const t = store.taste()!;
+    return store.saveTaste(yes ? applyLearned(t, l) : t);
+  },
 
   queue: () => run(() => store.getQueue() as { queue: Album[]; listened: Album[] }),
   queueAdd: (releaseId: number, where: 'top' | 'end' = 'end') =>
