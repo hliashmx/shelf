@@ -336,36 +336,71 @@ button.menu-item { width: 100%; border: 0; background: none; font: inherit; font
 /* Footer notice required by the Discogs API Terms of Use */
 .foot { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 4vw, 48px) 40px; color: var(--muted); font-size: 12px; text-align: center; border-top: 1px solid var(--line); }
 
-/* Record or CD peeking out from behind the sleeve */
-.sleeve { position: relative; padding-right: 9%; }
-.sleeve > .cover { z-index: 1; }
-.sleeve-large { padding-right: 13%; }
+/* Record or CD peeking out from behind the sleeve.
+   The face turns; the light on it (::after) stays put, as it would in a room.
+   Sizes follow the real things: a 100 mm label on a 300 mm LP, a 15 mm hole in a 120 mm CD. */
+.sleeve { position: relative; padding-right: 11%; }
+.sleeve > .cover { z-index: 1; box-shadow: var(--shadow), 2px 0 7px rgb(0 0 0 / 0.35); }
+.sleeve-large { padding-right: 19%; }
 .disc {
-  position: absolute; right: 0; top: 3%; height: 94%; aspect-ratio: 1 / 1; border-radius: 50%;
-  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+  position: absolute; right: 0; top: 2.5%; height: 95%; aspect-ratio: 1 / 1; border-radius: 50%;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.disc-vinyl {
+.disc-face, .disc::after { position: absolute; inset: 0; border-radius: 50%; }
+.disc-face { transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.disc::after { content: ""; }
+
+.disc-vinyl { box-shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 4px 12px rgb(0 0 0 / 0.28); }
+.disc-vinyl .disc-face {
   background:
-    radial-gradient(circle, #0a0a0a 0 1.3%, var(--label) 1.5% 16.5%, rgb(0 0 0 / 0.5) 17% 17.6%, transparent 18%),
-    conic-gradient(from 40deg, transparent 0 8%, rgb(255 255 255 / 0.10) 13%, transparent 20% 58%, rgb(255 255 255 / 0.07) 63%, transparent 70%),
-    repeating-radial-gradient(circle, #111 0 1px, #1e1e1e 1.2px 2.6px),
-    #151515;
+    /* spindle hole, paper label, run-out */
+    radial-gradient(circle closest-side, #050505 0 2.4%, rgb(0 0 0 / 0.35) 2.6% 3.2%, transparent 3.4% 30.5%, rgb(0 0 0 / 0.22) 31% 31.6%, transparent 32%),
+    radial-gradient(circle closest-side, var(--label) 0 33%, #050505 33.6% 34.4%, #191919 35% 39.5%, transparent 40%),
+    /* smoother gaps between tracks, then the raised rim */
+    radial-gradient(circle closest-side, transparent 51%, #070707 51.4% 52.2%, transparent 52.6% 63.4%, #070707 63.8% 64.6%, transparent 65% 77.4%, #070707 77.8% 78.6%, transparent 79% 88.4%, #070707 88.8% 89.6%, transparent 90% 96%, #0b0b0b 96.6% 98%, #3a3a3a 98.8%, #0a0a0a 100%),
+    /* grooves */
+    repeating-radial-gradient(circle closest-side, #0b0b0b 0 0.45%, #202020 0.9%, #0b0b0b 1.35%);
 }
-.disc-cd {
-  top: 5%; height: 90%;
+/* Grooves throw light back in narrow opposite wedges. */
+.disc-vinyl::after {
+  background: conic-gradient(from 0deg,
+    transparent 0 42deg, rgb(255 255 255 / 0.05) 52deg, rgb(255 255 255 / 0.34) 66deg, rgb(255 255 255 / 0.10) 74deg, transparent 88deg 108deg, rgb(255 255 255 / 0.12) 120deg, transparent 132deg,
+    transparent 222deg, rgb(255 255 255 / 0.05) 232deg, rgb(255 255 255 / 0.30) 246deg, rgb(255 255 255 / 0.09) 254deg, transparent 268deg 288deg, rgb(255 255 255 / 0.10) 300deg, transparent 312deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 34%, #000 35% 98.5%, transparent 100%);
+  mask: radial-gradient(circle closest-side, transparent 34%, #000 35% 98.5%, transparent 100%);
+}
+
+.disc-cd { top: 4.5%; height: 91%; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.35)) drop-shadow(0 3px 7px rgb(0 0 0 / 0.22)); }
+.disc-cd .disc-face, .disc-cd::after {
+  -webkit-mask: radial-gradient(circle closest-side, transparent 12.2%, #000 12.8%);
+  mask: radial-gradient(circle closest-side, transparent 12.2%, #000 12.8%);
+}
+.disc-cd .disc-face {
   background:
-    radial-gradient(circle, transparent 0 7%, rgb(255 255 255 / 0.95) 7.4% 8.6%, #cfd4db 9% 15.5%, rgb(255 255 255 / 0.6) 16% 16.6%, transparent 17%),
-    conic-gradient(from 20deg, #e6e7ee, #bcd3f3, #f0cfe9, #d9efc9, #f4e6c3, #c9e4f3, #e3d1f5, #e6e7ee);
-  -webkit-mask: radial-gradient(circle, transparent 0 6.6%, #000 7%);
-  mask: radial-gradient(circle, transparent 0 6.6%, #000 7%);
-  box-shadow: none; filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.25));
+    /* clear hub with its stacking ring, then the clear outer edge */
+    radial-gradient(circle closest-side, rgb(255 255 255 / 0.9) 13%, rgb(226 230 235 / 0.55) 14.5% 27%, rgb(255 255 255 / 0.95) 28%, rgb(150 156 164 / 0.7) 29.5%, rgb(226 230 235 / 0.6) 31% 36%, #8e949c 37.2%, transparent 38.2%),
+    radial-gradient(circle closest-side, transparent 95.4%, rgb(120 126 134 / 0.75) 96%, rgb(240 243 246 / 0.9) 97.4%, rgb(176 182 190 / 0.9) 100%),
+    /* mirrored metal */
+    radial-gradient(circle closest-side, transparent 37%, #b4b9c0 38%, #cfd3d8 66%, #bfc4ca 95%, transparent 96%);
+}
+/* The rainbow: each streak runs through the spectrum, with a hard white glint beside it. */
+.disc-cd::after {
+  background: conic-gradient(from 0deg,
+    rgb(60 66 76 / 0.28) 0deg, transparent 34deg, rgb(125 70 215 / 0.5) 48deg, rgb(50 110 240 / 0.55) 53deg, rgb(30 190 205 / 0.55) 58deg, rgb(70 205 95 / 0.5) 62deg, rgb(245 220 60 / 0.6) 67deg, rgb(250 140 45 / 0.5) 72deg, rgb(235 60 80 / 0.38) 77deg, transparent 86deg,
+    rgb(255 255 255 / 0.95) 95deg, transparent 105deg, rgb(60 66 76 / 0.3) 122deg, rgb(110 90 220 / 0.3) 134deg, rgb(60 190 200 / 0.3) 141deg, rgb(240 215 90 / 0.3) 148deg, transparent 158deg,
+    rgb(60 66 76 / 0.28) 180deg, transparent 214deg, rgb(125 70 215 / 0.5) 228deg, rgb(50 110 240 / 0.55) 233deg, rgb(30 190 205 / 0.55) 238deg, rgb(70 205 95 / 0.5) 242deg, rgb(245 220 60 / 0.6) 247deg, rgb(250 140 45 / 0.5) 252deg, rgb(235 60 80 / 0.38) 257deg, transparent 266deg,
+    rgb(255 255 255 / 0.95) 275deg, transparent 285deg, rgb(60 66 76 / 0.3) 302deg, transparent 330deg, rgb(60 66 76 / 0.28) 360deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 38%, #000 39% 95%, transparent 96%);
+  mask-image: radial-gradient(circle closest-side, transparent 38%, #000 39% 95%, transparent 96%);
 }
 @media (hover: hover) {
-  .tile:hover .disc-vinyl { transform: translateX(6%) rotate(30deg); }
-  .tile:hover .disc-cd { transform: translateX(6%) rotate(40deg); }
+  .tile:hover .disc { transform: translateX(6%); }
+  .tile:hover .disc-face { transform: rotate(40deg); }
 }
 .sleeve-large .disc { animation: slide-out 0.9s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes slide-out { from { transform: translateX(-16%) rotate(-40deg); } to { transform: none; } }
+.sleeve-large .disc-face { animation: spin-in 0.9s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes slide-out { from { transform: translateX(-16%); } to { transform: none; } }
+@keyframes spin-in { from { transform: rotate(-60deg); } to { transform: none; } }
 
 /* Wishlist */
 .decide-chip {
@@ -553,4 +588,4 @@ button, a, input, select { touch-action: manipulation; }
   .details.compact div { grid-template-columns: 1fr; gap: 2px; }
   .menu { left: auto; right: 0; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

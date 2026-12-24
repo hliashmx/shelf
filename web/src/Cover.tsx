@@ -30,7 +30,7 @@ export function Sleeve({ item, size = 'grid', art = true }: { item: Pick<Item, '
   const hue = hash(`${item.releaseId}${item.title}`) % 360;
   return (
     <div className={`sleeve sleeve-${size} has-${disc}`}>
-      <span className={`disc disc-${disc}`} style={{ '--label': `oklch(0.62 0.13 ${hue})` } as React.CSSProperties} aria-hidden="true" />
+      <span className={`disc disc-${disc}`} style={{ '--label': `oklch(0.62 0.13 ${hue})` } as React.CSSProperties} aria-hidden="true"><span className="disc-face" /></span>
       <Cover item={item} size={size} art={art} />
     </div>
   );
