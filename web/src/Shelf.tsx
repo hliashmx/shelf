@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, discogsStatus, type DiscogsStatus, type Item, type Stats } from './api.ts';
 import { Sleeve } from './Cover.tsx';
+import { PickDialog } from './Pick.tsx';
 
 type MediaFilter = 'all' | 'vinyl' | 'cd';
 type Sort = 'added' | 'artist' | 'year';
@@ -19,6 +20,7 @@ export function Shelf() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState('');
   const [discogs, setDiscogs] = useState<DiscogsStatus | null>(null);
+  const [picking, setPicking] = useState(false);
   useEffect(() => { discogsStatus().then(setDiscogs); }, []);
 
   useEffect(() => {
@@ -76,7 +78,10 @@ export function Shelf() {
             onChange={(e) => setQ(e.target.value)}
           />
         </label>
+        <button className="pill" onClick={() => setPicking(true)} disabled={!items || items.length === 0}
+          title="A random album from what's shown, leaning away from ones you played lately">Pick for me</button>
       </div>
+      {picking && items && <PickDialog items={items} onClose={() => setPicking(false)} />}
 
       {error && <p className="error">{error}</p>}
 
