@@ -1,5 +1,6 @@
 // The one copy of everything the pages use: your data, Discogs and sync.
 
+import { DiscogsAutoSync } from './autosync.ts';
 import { Catalog, type SyncStorage } from './catalog.ts';
 import { Discogs } from './discogs.ts';
 import { indexedKV, memoryKV } from './kv.ts';
@@ -50,10 +51,11 @@ export const store = new Store(load(), (d) => {
 export const discogs = new Discogs(() => settings.discogsToken);
 export const catalog = new Catalog(store, discogs, typeof indexedDB !== 'undefined' ? indexedKV() : memoryKV(), ls);
 export const sync = new GitHubSync(store, () => settings.sync, ls);
+export const autoSync = new DiscogsAutoSync(catalog, ls);
 
 /** Forget everything kept on this device (the synced copy on GitHub stays). */
 export function forgetDevice() {
-  for (const k of ['shelf:doc', 'shelf:covers', 'shelf:discogsToken', 'shelf:syncRepo', 'shelf:syncToken', 'shelf:syncAt', 'shelf:searches']) ls.removeItem(k);
+  for (const k of ['shelf:doc', 'shelf:covers', 'shelf:discogsToken', 'shelf:syncRepo', 'shelf:syncToken', 'shelf:syncAt', 'shelf:searches', 'shelf:discogsSyncAt', 'shelf:discogsSyncLast', 'shelf:discogsAuto']) ls.removeItem(k);
   if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('shelf-discogs-cache');
 }
 
@@ -66,6 +68,8 @@ if (typeof window !== 'undefined') {
     if (document.visibilityState !== 'visible' || Date.now() - lastPull < 20_000) return;
     lastPull = Date.now();
     sync.schedule(0);
+    // Then, if it's been half an hour, catch up with Discogs (after the pull, so merges see both).
+    setTimeout(() => void autoSync.maybe(), 3000);
   };
   pull();
   document.addEventListener('visibilitychange', pull);

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, type WishItem } from './api.ts';
+import { autoSync } from './core/app.ts';
 import { Sleeve } from './Cover.tsx';
 import { Icons } from './icons.tsx';
 import { euro } from './recommend.ts';
@@ -10,6 +11,10 @@ const SHOW = { all: 'All', undecided: 'Undecided', waiting: 'Waiting', decided: 
 type Show = keyof typeof SHOW;
 type F = 'all' | 'vinyl' | 'cd';
 type Sort = 'added' | 'artist' | 'year';
+const updatedAgo = (iso: string) => {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
 const sortKey = (a: string) => a.replace(/^the\s+/i, '').toLowerCase();
 
 function WaitLine({ i, w }: { i: WishItem; w: ReturnType<typeof waitState> }) {
@@ -40,7 +45,25 @@ export function Wishlist() {
   });
   const [checks, setChecks] = useState<Record<number, Checked>>({});
 
-  useEffect(() => { api.wishlist().then(setData).catch((e) => setError(e.message)); }, []);
+  useEffect(() => {
+    let live = true;
+    const load = (force = false) => api.wishlist(force).then((d) => { if (live) { setData(d); setError(''); } }, (e) => { if (live) setError(e.message); });
+    void load();
+    // Keep it current while you're here: when you come back to it, and every 10 minutes.
+    const stale = () => document.visibilityState === 'visible' && Date.now() - api.wishlistAt() >= 10 * 60_000;
+    const back = () => { if (stale()) void load(true); };
+    document.addEventListener('visibilitychange', back);
+    addEventListener('focus', back);
+    const timer = setInterval(back, 60_000);
+    const off = autoSync.onDone(() => void load());
+    return () => {
+      live = false;
+      document.removeEventListener('visibilitychange', back);
+      removeEventListener('focus', back);
+      clearInterval(timer);
+      off();
+    };
+  }, []);
   useEffect(() => { sessionStorage.setItem('wish-f', f); sessionStorage.setItem('wish-sort', sort); sessionStorage.setItem('wish-show', show); }, [f, sort, show]);
 
   // Looking at Waiting checks those prices again, one at a time; leaving stops it.
@@ -95,7 +118,8 @@ export function Wishlist() {
           Your Discogs wantlist · {data.items.length} album{data.items.length === 1 ? '' : 's'} ·{' '}
           <a href={`https://www.discogs.com/wantlist?user=${encodeURIComponent(data.user)}`} target="_blank" rel="noopener">
             Data provided by Discogs
-          </a>
+          </a>{' '}
+          · <span title={new Date(data.checkedAt).toLocaleString()}>updated {updatedAgo(data.checkedAt)}</span>
         </p>
       </header>
 

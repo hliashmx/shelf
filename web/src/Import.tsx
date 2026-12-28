@@ -61,7 +61,7 @@ export function Import() {
         <div className="sync-box">
           <div>
             <strong>Or sync straight from Discogs</strong>
-            <p className="muted small">Reads the collection of {status.username} (100 records per request). Nothing on Discogs is changed.</p>
+            <p className="muted small">Reads the collection of {status.username} (100 records per request) and takes off records you removed there. Nothing on Discogs is changed. Shelf also does this by itself every 30 minutes while it’s open (Settings).</p>
           </div>
           <button className="pill pill-solid" onClick={sync} disabled={busy}>{busy ? 'Working…' : 'Sync from Discogs'}</button>
         </div>
@@ -72,6 +72,7 @@ export function Import() {
         <div className="result" role="status">
           <p>
             <strong>{result.rows}</strong> records read: {result.added} added, {result.updated} already on your shelf (updated).
+            {!!result.removed && <> {result.removed} removed because they’re no longer in your Discogs collection.</>}
           </p>
           {result.skipped.length > 0 && (
             <p className="muted">

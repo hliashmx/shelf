@@ -254,9 +254,13 @@ export class Catalog {
     });
   }
 
-  /** Your Discogs wantlist, at most 30 minutes old. */
-  wantlist() {
-    return this.memoized('wantlist', 30 * 60_000, async () => {
+  /** When the wantlist in memory was fetched (0 = not yet). */
+  wantlistAt() { return this.memo.get('wantlist')?.at ?? 0; }
+
+  /** Your Discogs wantlist, at most 10 minutes old (or fetched now with `force`). */
+  wantlist(opts: { force?: boolean } = {}) {
+    if (opts.force) this.memo.delete('wantlist');
+    return this.memoized('wantlist', 10 * 60_000, async () => {
       const user = await this.discogs.identity();
       const out: { releaseId: number; artist: string; title: string; year: number | null; format: string; media: Media; labels: string; catno: string; dateAdded: string; notes: string; masterId: number | null }[] = [];
       for (let page = 1; ; page++) {
@@ -307,8 +311,9 @@ export class Catalog {
     }).catch(() => undefined);
   }
 
-  /** Import / update the collection straight from Discogs. Never deletes. */
-  async syncCollection() {
+  /** Import / update the collection straight from Discogs. Deletes only with `removeMissing` (see Store). */
+  async syncCollection(opts: { removeMissing?: boolean } = {}) {
+    this.lastCoverSync = this.now();
     const user = encodeURIComponent(await this.discogs.identity());
     const folders = new Map((await this.discogs.get<{ folders: { id: number; name: string }[] }>(`/users/${user}/collection/folders`)).folders.map((f) => [f.id, f.name]));
     const fields = new Map((await this.discogs.get<{ fields: { id: number; name: string }[] }>(`/users/${user}/collection/fields`)).fields.map((f) => [f.id, f.name]));
@@ -323,7 +328,7 @@ export class Catalog {
         });
       }
     }
-    return this.store.applyDiscogsCollection(entries);
+    return this.store.applyDiscogsCollection(entries, opts);
   }
 
   /** Delete Discogs data and cover addresses older than 6 hours. */

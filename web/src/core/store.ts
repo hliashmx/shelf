@@ -40,7 +40,7 @@ export interface Doc {
 }
 
 export interface ReleaseFields { id: number; artist: string; title: string; labels: string; catno: string; format: string; media: Media; year: number | null }
-export interface ImportSummary { rows: number; added: number; updated: number; skipped: { line: number; reason: string }[]; notInFile: number }
+export interface ImportSummary { rows: number; added: number; updated: number; skipped: { line: number; reason: string }[]; notInFile: number; changed?: number; removed?: number }
 export type SortKey = 'added' | 'artist' | 'year';
 
 export const emptyDoc = (): Doc => ({ v: 1, releases: {}, items: {}, queue: {}, lists: {}, decisions: {}, taste: null, lastImport: null, gone: {} });
@@ -244,11 +244,17 @@ export class Store {
   }
 
   /** Copies read from your Discogs collection: matched by Discogs' instance id, else by album (and date). */
-  applyDiscogsCollection(entries: { release: ReleaseFields; instanceId: number; folder: string; dateAdded: string; rating: number | null; mediaCondition: string; sleeveCondition: string; notes: string }[]): ImportSummary {
-    let added = 0, updated = 0;
+  /**
+   * Bring the shelf in step with your Discogs collection. With `removeMissing`, a copy that came from
+   * Discogs (it has an instance id) and is no longer there is taken off; copies from a CSV or added by
+   * hand that Discogs never matched are always kept, and an empty collection removes nothing.
+   */
+  applyDiscogsCollection(entries: { release: ReleaseFields; instanceId: number; folder: string; dateAdded: string; rating: number | null; mediaCondition: string; sleeveCondition: string; notes: string }[], opts: { removeMissing?: boolean } = {}): ImportSummary {
+    let added = 0, updated = 0, changed = 0, removed = 0;
     const seen = new Set<string>();
+    let facts = 0;
     for (const e of entries) {
-      this.put(e.release, false);
+      if (this.put(e.release, false)) facts++;
       const all = Object.entries(this.doc.items);
       const mine = all.find(([, c]) => c.instanceId === e.instanceId)
         ?? all.filter(([k, c]) => c.releaseId === e.release.id && c.instanceId === null && !seen.has(k))
@@ -256,7 +262,10 @@ export class Store {
       const fields = { instanceId: e.instanceId, folder: e.folder, rating: e.rating, mediaCondition: e.mediaCondition, sleeveCondition: e.sleeveCondition, notes: e.notes };
       if (mine) {
         const [k, c] = mine;
-        if (canon({ ...c, ...fields }) !== canon(c)) this.doc.items[k] = { ...c, ...fields, u: this.t() };
+        if (canon({ ...c, ...fields }) !== canon(c)) {
+          this.doc.items[k] = { ...c, ...fields, u: this.t() };
+          changed++;
+        }
         seen.add(k);
         updated++;
       } else {
@@ -266,10 +275,21 @@ export class Store {
         added++;
       }
     }
-    this.doc.lastImport = { at: this.now(), filename: 'Discogs sync', rows: entries.length, u: this.t() };
-    this.commit();
+    if (opts.removeMissing && entries.length > 0) {
+      for (const [k, c] of Object.entries(this.doc.items)) {
+        if (seen.has(k) || c.instanceId === null) continue;
+        delete this.doc.items[k];
+        this.doc.gone[`items:${k}`] = this.t();
+        removed++;
+      }
+    }
+    // Nothing new: leave the document alone, so a background check doesn't upload anything.
+    if (added || changed || removed || facts || this.doc.lastImport?.filename !== 'Discogs sync' || this.doc.lastImport.rows !== entries.length) {
+      this.doc.lastImport = { at: this.now(), filename: 'Discogs sync', rows: entries.length, u: this.t() };
+      this.commit();
+    }
     const notInFile = Object.keys(this.doc.items).filter((k) => !seen.has(k)).length;
-    return { rows: entries.length, added, updated, skipped: [], notInFile };
+    return { rows: entries.length, added, updated, skipped: [], notInFile, changed, removed };
   }
 
   /* ---------- Listen next ---------- */

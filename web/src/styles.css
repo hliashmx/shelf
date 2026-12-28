@@ -600,3 +600,7 @@ dialog.pick::backdrop { background: rgba(0,0,0,.45); }
 .pick-artist { margin: 4px 0 16px; color: var(--muted); }
 .pick-close { position: absolute; top: 10px; right: 12px; border: none; background: none; color: var(--muted); font-size: 24px; cursor: pointer; }
 .center { text-align: center; }
+
+/* A checkbox with its label (Settings). */
+.check { display: flex; align-items: center; gap: 0.6rem; margin: 0.25rem 0 0.5rem; cursor: pointer; font-weight: 500; }
+.check input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); flex: none; }

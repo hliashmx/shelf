@@ -8,7 +8,7 @@ import { Search } from './Search.tsx';
 import { Wishlist } from './Wishlist.tsx';
 import { Decide } from './Decide.tsx';
 import { Settings } from './Settings.tsx';
-import { store } from './core/app.ts';
+import { autoSync, store } from './core/app.ts';
 import { Icons } from './icons.tsx';
 import { ThemeToggle } from './theme.tsx';
 import { api } from './api.ts';
@@ -48,6 +48,14 @@ export function App() {
       dispatchEvent(new Event('shelf:changed'));
     }
   }), []);
+  // The same when the background Discogs sync added, changed or removed records.
+  // Not on pages where you may be typing (Settings, the vinyl-or-CD helper).
+  const typing = route.startsWith('settings') || route.startsWith('decide/');
+  useEffect(() => autoSync.onDone((r) => {
+    if (!(r.added || r.changed || r.removed)) return;
+    dispatchEvent(new Event('shelf:changed'));
+    if (!typing) setRev((n) => n + 1);
+  }), [typing]);
   const base = route.split('?')[0];
   const section = base === '' || base === 'import' || release ? 'shelf' : base.startsWith('lists') ? 'lists' : decide ? 'wishlist' : base;
   const tabs = [

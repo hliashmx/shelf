@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { discogs, forgetDevice, settings, store, sync } from './core/app.ts';
+import { autoSync, discogs, forgetDevice, settings, store, sync } from './core/app.ts';
 import { merge, parseDoc } from './core/store.ts';
 import { TasteForm } from './Taste.tsx';
 import { api, changed, discogsStatus, resetDiscogsStatus, type DiscogsStatus } from './api.ts';
@@ -139,6 +139,53 @@ function SyncBox() {
   );
 }
 
+function AutoBox() {
+  const [, tick] = useState(0);
+  const [connected, setConnected] = useState(false);
+  useEffect(() => { discogsStatus().then((d) => setConnected(d.connected)); }, []);
+  useEffect(() => autoSync.onStatus(() => tick((n) => n + 1)), []);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
+  const s = autoSync.status();
+  const did = s.last && [
+    s.last.added && `${s.last.added} added`,
+    s.last.changed && `${s.last.changed} updated`,
+    s.last.removed && `${s.last.removed} removed`,
+  ].filter(Boolean).join(', ');
+  return (
+    <section className="settings-card">
+      <h2>Your collection and wishlist</h2>
+      {connected ? (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={s.on} onChange={(e) => { autoSync.on = e.target.checked; if (e.target.checked) void autoSync.maybe(); }} />
+            <span>Keep in step with Discogs automatically</span>
+          </label>
+          <p className="small muted">
+            When Shelf opens or comes back to the front, at most every 30 minutes, it reads your Discogs collection and wishlist.
+            New records are added, changes are copied, and records you removed on Discogs come off the shelf.
+            Albums from a CSV or added here that aren’t on Discogs are kept. Nothing on Discogs is changed.
+          </p>
+          <p className={s.error ? 'error' : 'muted'} role="status">
+            {s.running ? 'Syncing with Discogs…'
+              : s.error ? s.error
+              : s.at ? `Last synced ${ago(s.at)}${s.last ? ` · ${s.last.rows} records${did ? `: ${did}` : ', no changes'}` : ''}.`
+              : 'Not synced yet.'}
+          </p>
+          <div className="row-actions">
+            <button className="pill pill-solid" onClick={() => void autoSync.run()} disabled={s.running}>Sync now</button>
+            <a className="pill" href="#/import">Import a CSV…</a>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>Connect Discogs above and Shelf keeps your collection and wishlist up to date by itself. Or add albums from a Discogs CSV export.</p>
+          <a className="pill" href="#/import">Import a CSV…</a>
+        </>
+      )}
+    </section>
+  );
+}
+
 function TasteBox() {
   const [saved, setSaved] = useState(false);
   return (
@@ -199,11 +246,7 @@ export function Settings() {
     <div className="settings">
       <div className="page-head"><h1>Settings</h1></div>
       <DiscogsBox />
-      <section className="settings-card">
-        <h2>Your collection</h2>
-        <p>Read it from Discogs again, or add albums from a Discogs CSV export. Nothing is deleted.</p>
-        <a className="pill" href="#/import">Update your collection</a>
-      </section>
+      <AutoBox />
       <TasteBox />
       <SyncBox />
       <BackupBox />

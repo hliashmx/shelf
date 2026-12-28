@@ -1,4 +1,4 @@
-import { catalog, discogs, store } from './core/app.ts';
+import { autoSync, catalog, discogs, store } from './core/app.ts';
 import { parseDiscogsCsv } from './core/csv.ts';
 import { BadRequest, type Choice, type OldAnswers } from './core/store.ts';
 import type { Wait } from './wish.ts';
@@ -203,6 +203,8 @@ export interface ImportSummary {
   updated: number;
   skipped: { line: number; reason: string }[];
   notInFile: number;
+  changed?: number;
+  removed?: number;
 }
 
 /** Tell the rest of the page (e.g. the nav badge) that the queue or lists changed. */
@@ -283,10 +285,16 @@ export const api = {
     const r = await catalog.release(id);
     return { versions: r.master_id ? await catalog.versions(r.master_id) : [] };
   },
-  syncDiscogs: () => send(() => catalog.syncCollection()),
+  /** Sync with Discogs now: adds, updates, and takes off records you removed there. */
+  syncDiscogs: () => send(async () => {
+    const r = await autoSync.run();
+    if (!r) throw new Error(autoSync.status().error ?? 'Couldn’t reach Discogs. Try again in a minute.');
+    return r;
+  }),
+  wishlistAt: () => catalog.wantlistAt(),
 
-  wishlist: async () => {
-    const w = await catalog.wantlist();
+  wishlist: async (force = false) => {
+    const w = await catalog.wantlist({ force });
     const decided = store.decisions();
     return {
       ...w,
